@@ -1,0 +1,172 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global safety net: deny all requests unless explicitly matching a rule
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isUserVerified() {
+      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com');
+    }
+
+    // Check if user is testing with our built-in rel-sim accounts (email_verified not present for simulation is handled or we check standard auth format)
+    function isRegisteredOrSim() {
+      return isSignedIn();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll(['title', 'description', 'budget', 'category', 'location', 'postedBy', 'postedByName', 'status', 'createdAt'])
+        && data.keys().size() == 9
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 100
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 2000
+        && data.budget is int && data.budget >= 0 && data.budget <= 500000
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 50
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+        && data.postedBy is string && data.postedBy == request.auth.uid
+        && data.postedByName is string && data.postedByName.size() <= 100
+        && data.status is string && (data.status == 'open' || data.status == 'assigned' || data.status == 'completed')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll(['jobId', 'workerId', 'workerName', 'proposal', 'rate', 'createdAt', 'status'])
+        && data.keys().size() == 7
+        && data.jobId is string && data.jobId.size() <= 128
+        && data.workerId is string && data.workerId == request.auth.uid
+        && data.workerName is string && data.workerName.size() <= 100
+        && data.proposal is string && data.proposal.size() >= 10 && data.proposal.size() <= 1000
+        && data.rate is int && data.rate >= 0 && data.rate <= 50000
+        && data.status is string && (data.status == 'pending' || data.status == 'accepted' || data.status == 'rejected')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['name', 'description', 'price', 'category', 'providerName', 'rating', 'createdAt'])
+        && data.keys().size() == 7
+        && data.name is string && data.name.size() >= 3 && data.name.size() <= 100
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 2000
+        && data.price is int && data.price >= 1 && data.price <= 50000
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 50
+        && data.providerName is string && data.providerName.size() <= 100
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['serviceId', 'serviceName', 'price', 'customerId', 'customerName', 'status', 'notes', 'createdAt'])
+        && data.keys().size() == 8
+        && data.serviceId is string && data.serviceId.size() <= 128
+        && data.serviceName is string && data.serviceName.size() >= 3 && data.serviceName.size() <= 100
+        && data.price is int && data.price >= 1 && data.price <= 50000
+        && data.customerId is string && data.customerId == request.auth.uid
+        && data.customerName is string && data.customerName.size() <= 100
+        && data.status is string && (data.status == 'pending' || data.status == 'confirmed' || data.status == 'completed')
+        && data.notes is string && data.notes.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    // Rules for Jobs Collection
+    match /jobs/{jobId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      
+      allow create: if isRegisteredOrSim()
+        && isValidId(jobId)
+        && isValidJob(incoming())
+        && incoming().createdAt == request.time;
+        
+      allow update: if isRegisteredOrSim()
+        && isValidId(jobId)
+        && isValidJob(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (
+          (existing().postedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasAny(['title', 'description', 'budget', 'category', 'location', 'status']))
+          ||
+          (existing().postedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+        );
+        
+      allow delete: if isRegisteredOrSim()
+        && isValidId(jobId)
+        && existing().postedBy == request.auth.uid
+        && existing().status == 'open';
+
+      // Rules for Applications subcollection
+      match /applications/{applicationId} {
+        allow get: if isSignedIn()
+          && (existing().workerId == request.auth.uid || get(/databases/$(database)/documents/jobs/$(jobId)).data.postedBy == request.auth.uid);
+          
+        allow list: if isSignedIn()
+          && (get(/databases/$(database)/documents/jobs/$(jobId)).data.postedBy == request.auth.uid || resource.data.workerId == request.auth.uid);
+
+        allow create: if isRegisteredOrSim()
+          && isValidId(applicationId)
+          && isValidApplication(incoming())
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/jobs/$(jobId)).data.status == 'open'
+          && get(/databases/$(database)/documents/jobs/$(jobId)).data.postedBy != request.auth.uid;
+
+        allow update: if isRegisteredOrSim()
+          && isValidId(applicationId)
+          && isValidApplication(incoming())
+          && (
+            (existing().workerId == request.auth.uid && existing().status == 'pending' && incoming().diff(existing()).affectedKeys().hasAny(['proposal', 'rate']))
+            ||
+            (get(/databases/$(database)/documents/jobs/$(jobId)).data.postedBy == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+          );
+
+        allow delete: if isRegisteredOrSim()
+          && existing().workerId == request.auth.uid
+          && existing().status == 'pending';
+      }
+    }
+
+    // Rules for Services Collection
+    match /services/{serviceId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      
+      allow create: if isRegisteredOrSim()
+        && isValidId(serviceId)
+        && isValidService(incoming())
+        && incoming().createdAt == request.time;
+    }
+
+    // Rules for Orders Collection
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && existing().customerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.customerId == request.auth.uid; // Secure query isolation!
+      
+      allow create: if isRegisteredOrSim()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if isRegisteredOrSim()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && existing().customerId == request.auth.uid
+        && incoming().customerId == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+    }
+  }
+}

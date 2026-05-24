@@ -1,0 +1,85 @@
+{
+  "entities": {
+    "job": {
+      "title": "Job Posting",
+      "description": "A gig or work request posted by a customer looking for services.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Title of the job request" },
+        "description": { "type": "string", "description": "Details about the job" },
+        "budget": { "type": "integer", "description": "Offered amount or max budget" },
+        "category": { "type": "string", "description": "Job category" },
+        "location": { "type": "string", "description": "Physical or remote location" },
+        "postedBy": { "type": "string", "description": "User UID who posted the job" },
+        "postedByName": { "type": "string", "description": "Display name of the poster" },
+        "status": { "type": "string", "enum": ["open", "assigned", "completed"], "description": "Current status of the job" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when posted" }
+      },
+      "required": ["title", "description", "budget", "category", "postedBy", "status", "createdAt"]
+    },
+    "application": {
+      "title": "Job Application",
+      "description": "An application or bid by a worker for a specific job.",
+      "type": "object",
+      "properties": {
+        "jobId": { "type": "string", "description": "ID of the associated job" },
+        "workerId": { "type": "string", "description": "User UID of the applying worker" },
+        "workerName": { "type": "string", "description": "Display name of the applicant" },
+        "proposal": { "type": "string", "description": "Cover letter or description of skills for the gig" },
+        "rate": { "type": "integer", "description": "Proposed bid amount" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp of application" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"], "description": "Current status of the application" }
+      },
+      "required": ["jobId", "workerId", "proposal", "rate", "createdAt", "status"]
+    },
+    "service": {
+      "title": "Professional Service",
+      "description": "An instantly bookable professional service package.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name of the service (e.g. Deep Cleaning)" },
+        "description": { "type": "string", "description": "Details about what is included" },
+        "price": { "type": "integer", "description": "Rate or cost of the service" },
+        "category": { "type": "string", "description": "Service category (e.g. Cleaning)" },
+        "providerName": { "type": "string", "description": "Authorized service provider name" },
+        "rating": { "type": "integer", "description": "Average review rating" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when added" }
+      },
+      "required": ["name", "description", "price", "category", "providerName", "rating", "createdAt"]
+    },
+    "order": {
+      "title": "Service Order",
+      "description": "A booking or receipt for a specific purchased service.",
+      "type": "object",
+      "properties": {
+        "serviceId": { "type": "string", "description": "ID of the purchased service" },
+        "serviceName": { "type": "string", "description": "Name of the service booked" },
+        "price": { "type": "integer", "description": "Agreed price of the service" },
+        "customerId": { "type": "string", "description": "User UID of the purchasing customer" },
+        "customerName": { "type": "string", "description": "Display name or identifier of the customer" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "completed"], "description": "Current status of the order" },
+        "notes": { "type": "string", "description": "Optional notes/instructions from client" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp of booking" }
+      },
+      "required": ["serviceId", "serviceName", "price", "customerId", "customerName", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/jobs/{jobId}": {
+      "schema": "job",
+      "description": "Top-level collection for all job/gig postings."
+    },
+    "/jobs/{jobId}/applications/{applicationId}": {
+      "schema": "application",
+      "description": "Sub-collection of bids/applications left on individual job postings."
+    },
+    "/services/{serviceId}": {
+      "schema": "service",
+      "description": "Top-level collection of professional pre-set bookable services."
+    },
+    "/orders/{orderId}": {
+      "schema": "order",
+      "description": "Top-level collection of service orders and bookings."
+    }
+  }
+}

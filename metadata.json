@@ -1,0 +1,6 @@
+{
+  "name": "Jobhikarwalo Portal",
+  "description": "A customer-facing gig and job placement portal powered by Firebase, allowing users to find local workers or post jobs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
